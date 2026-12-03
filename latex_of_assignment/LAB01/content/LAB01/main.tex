@@ -1,0 +1,74 @@
+% ---------------------------------------------------------------
+% content/LAB01/main.tex - ผลการทดสอบ ping ระหว่างอุปกรณ์
+% ---------------------------------------------------------------
+\section{ผลการทดสอบ Ping}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{PC1Pingmyself.png}
+  \caption{PC1 ping ตัวเอง (192.168.1.10) ได้รับ Reply ครบ 4/4 ไม่มี packet loss แสดงว่าการ์ดเครือข่ายและ IP ของ PC1 ทำงานปกติ}
+  \label{fig:pc1-ping-myself}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{PC2pingMyself.png}
+  \caption{PC2 ping ตัวเอง (192.168.1.11) ได้รับ Reply ครบ 4/4 แสดงว่าการ์ดเครือข่ายและ IP ของ PC2 ทำงานปกติ}
+  \label{fig:pc2-ping-myself}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{PC1ToPc2.png}
+  \caption{PC1 ping ไปยัง PC2 (192.168.1.11) ผ่าน Switch0 ได้รับ Reply ครบ 4/4 แสดงว่า PC ทั้งสองอยู่ในเครือข่ายเดียวกันและสื่อสารกันได้}
+  \label{fig:pc1-to-pc2}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{PC2TOPC1.png}
+  \caption{PC2 ping ไปยัง PC1 (192.168.1.10) ได้รับ Reply ครบ 4/4 ยืนยันว่าสื่อสารได้ทั้งสองทิศทาง}
+  \label{fig:pc2-to-pc1}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{PC1ToRouter.png}
+  \caption{PC1 ping ไปยัง Router1 (192.168.1.1) ได้รับ Reply ครบ 4/4 (TTL=255) แสดงว่า PC1 เชื่อมต่อถึง Router ได้}
+  \label{fig:pc1-to-router}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{PC2ToRouter.png}
+  \caption{PC2 ping ไปยัง Router1 (192.168.1.1) ได้รับ Reply ครบ 4/4 แสดงว่า PC2 เชื่อมต่อถึง Router ได้}
+  \label{fig:pc2-to-router}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{PC2ToSwitch.png}
+  \caption{PC2 ping ไปยัง Switch0 (192.168.1.2) ได้รับ Reply ครบ 4/4 แสดงว่า IP ของ Switch (VLAN1) ใช้งานได้}
+  \label{fig:pc2-to-switch}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{pingPC1gotoSwitch.png}
+  \caption{PC1 ping ไปยัง Switch0 (192.168.1.2) ได้รับ Reply ครบ 4/4 แสดงว่า PC1 เชื่อมต่อถึง Switch ได้}
+  \label{fig:ping-pc1-via-switch}
+\end{figure}
+
+\clearpage
+
+\begin{center}
+\textbf{More:} ต่อไปจะเป็นส่วนที่ผมเพิ่มขึ้นมาเองให้ Router0 Ip: 192.168.1.3 และ Router2 Ip: 192.168.1.4
+
+\includegraphics[width=0.5\linewidth]{Morethan/Add More IP.png}
+
+ภาพ Topology ใน Cisco Packet Tracer: เพิ่ม Router0 (ISR4331, 192.168.1.3) และ Router2 (2811, 192.168.1.4) โดยยังไม่ได้ต่อสายเข้ากับ Switch0 ส่วน Router1, Switch0, PC1 และ PC2 ใช้วง 192.168.1.0 เหมือนเดิม
+
+\includegraphics[width=0.5\linewidth]{Morethan/FirstTry.png}
+
+หลังจากที่เพิ่ม ip ให้กับ router ทั้งสองทำให้ยังไม่สามารถใช้งานได้เนื่องจาก administratively down ซึ่งต่างจาก Router1 ที่มีการตั้งค่า port ไว้แล้ว
+\end{center}
