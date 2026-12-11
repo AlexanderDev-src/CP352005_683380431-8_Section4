@@ -32,44 +32,33 @@
 | :---: | :-------------- | :--------------: | :------------: | :------------------------: |
 |   1   | Getting Started with Cisco Packet Tracer |        -         | 🟢 Completed | [ดูใบประกาศ](CERTIFICATE/) |
 
+### 4. กิจกรรมกลุ่ม (Activity)
+
+| รหัสกิจกรรม | หัวข้อกิจกรรม                                          | ไฟล์ที่ส่ง |      สถานะ       |         ลิงก์ตรวจงาน          |
+| :---------: | :----------------------------------------------------- | :--------: | :--------------: | :---------------------------: |
+|  **GA01**   | Group Activity: New Network; Report + Discussion Log |     -      | 🟡 In Progress | [ดูงาน](GROUPACTIVITY/) |
+
 _หมายเหตุสถานะ: 🟢 Completed (ส่งแล้ว) | 🟡 In Progress (กำลังทำ) | ⚪ Not Started (ยังไม่เริ่ม)_
 
 ---
 
 ## Structure
 
-| Path                         | ดูอะไร                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------ |
-| `ASSIGNMENTS/ASS01/`         | งานที่ส่ง (ไฟล์ PDF และโจทย์ของ Assignment 01)                                 |
-| `latex_of_assignment/Ass01/` | ซอร์ส LaTeX ของ Assignment 01 (คอมไพล์เป็น PDF)                                |
-| `ASSIGNMENTS/ASS02/`         | งานที่ส่ง, โจทย์ และไฟล์ Packet Tracer (`Week1_Sample1.pkt`) ของ Assignment 02 |
-| `latex_of_assignment/Ass02/` | ซอร์ส LaTeX ของ Assignment 02 (โครงเดียวกับ Ass01)                             |
-| `LABORATORY/LAB1/`           | งานปฏิบัติการที่ 1 (`LAB01.pdf`, `LAB1_683380431-8.pkt`)                       |
-| `latex_of_assignment/LAB01/` | ซอร์ส LaTeX ของ LAB01 (โครงเดียวกับ Ass01, รูปอยู่ใน `figures/`)               |
-| `CERTIFICATE/`               | ใบประกาศนียบัตร / หลักสูตรอบรม (`certificate.md`)                              |
+```text
+Networks/
+├── ASSIGNMENTS/            การบ้าน
+│   ├── ASS01/              PDF ที่ส่ง + โจทย์
+│   └── ASS02/              PDF ที่ส่ง + โจทย์ + ไฟล์ .pkt
+├── LABORATORY/             งานปฏิบัติการ
+│   └── LAB1/               PDF ที่ส่ง + ไฟล์ .pkt
+├── CERTIFICATE/            ใบประกาศนียบัตร
+│   └── certificate.md      รายการใบประกาศ + PDF
+├── GROUPACTIVITY/          กิจกรรมกลุ่ม
+│   └── groupname.md        รายชื่อสมาชิก
+└── latex_of_assignment/    ซอร์ส LaTeX ของแต่ละงาน
+    ├── Ass01/              main.tex, content/, figures/
+    ├── Ass02/              main.tex, content/, figures/
+    └── LAB01/              main.tex, content/, figures/
+```
 
-### `latex_of_assignment/Ass01/`
-
-| Path                        | ดูอะไร                                                                                                                          |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `main.tex`                  | ไฟล์หลัก: ชื่อเรื่อง, ผู้เขียน, รหัสนักศึกษา, ลำดับการ include                                                                  |
-| `content/01_essay/main.tex` | **เนื้อหาเรียงความ** (ไฟล์ที่เขียนจริง)                                                                                         |
-| `preamble/`                 | ตั้งค่า: `packages` (แพ็กเกจ), `lang-th` (ฟอนต์/คำไทย), `style` (หน้าตา/หัวเรื่อง), `macros`, `theorems`, `exercises`, `biblio` |
-| `figures/`                  | รูปภาพที่ใช้ในเอกสาร                                                                                                            |
-| `refs.bib`                  | รายการอ้างอิง (ยังไม่ได้ใช้ในเรียงความนี้)                                                                                      |
-| `templates/`, `scripts/`    | แม่แบบและสคริปต์สร้างบทใหม่ (`make chapter`)                                                                                    |
-| `Makefile`, `.latexmkrc`    | คำสั่ง build (`make` ได้ `build/main.pdf`)                                                                                      |
-| `macro.md`                  | รายการคำสั่งและแมโครที่ใช้ได้                                                                                                   |
-
-### `latex_of_assignment/Ass02/` และ `latex_of_assignment/LAB01/`
-
-โครงเดียวกับ Ass01 ต่างกันที่ไฟล์เนื้อหาและรูป
-
-| Path                                                    | ดูอะไร                                                 |
-| ------------------------------------------------------- | ------------------------------------------------------ |
-| `latex_of_assignment/Ass02/content/01_topology/main.tex` | เนื้อหา Ass02 (ข้อสังเกต, ตาราง IP, คำตอบ 3 ข้อ)       |
-| `latex_of_assignment/Ass02/figures/topology.png`        | รูป topology ที่ใช้ใน Ass02                            |
-| `latex_of_assignment/LAB01/content/LAB01/main.tex`      | เนื้อหา LAB01                                          |
-| `latex_of_assignment/LAB01/figures/`                    | ภาพหน้าจอผล ping และการตั้งค่าที่ใช้ใน LAB01           |
-
-หมายเหตุ: `make pdf` ได้ `build/main.pdf` (ไม่มีโน้ต `\todo`) ส่วน `make draft` ใช้ระหว่างเขียน
+Build LaTeX: เข้าโฟลเดอร์งานแล้วรัน `make pdf` ได้ `build/main.pdf`
