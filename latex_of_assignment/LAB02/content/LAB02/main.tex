@@ -1,0 +1,434 @@
+% ---------------------------------------------------------------
+% content/LAB02/main.tex - VLAN และ Router-on-a-Stick
+% ---------------------------------------------------------------
+\section{วัตถุประสงค์และอุปกรณ์}
+
+การทดลองนี้ฝึกสร้าง VLAN กำหนด IP Address ตั้งค่า Trunk ทำ Inter-VLAN Routing
+ด้วยวิธี Router-on-a-Stick และรักษาความปลอดภัยของพอร์ต Switch โดยจำลองใน Cisco Packet Tracer
+
+อุปกรณ์ที่ใช้ได้แก่ Router รุ่น 2911 (R1) จำนวน 1 เครื่อง Switch รุ่น 2960-24TT (S1) จำนวน 1 เครื่อง
+และ PC จำนวน 3 เครื่อง (PC-A, PC-B, PC-C)
+
+คำสั่งในใบงานมีชื่อพอร์ตแบบ \texttt{Gi1/0/x} และ \texttt{g0/0/0} ปนอยู่ด้วย
+ผู้จัดทำจึงใช้ชื่อพอร์ตตามตารางการเชื่อมต่อในใบงาน ซึ่งตรงกับรุ่นอุปกรณ์ข้างต้น
+
+\section{การออกแบบเครือข่าย}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+      dev/.style={draw, rounded corners, thick, minimum width=2.6cm, minimum height=0.9cm, align=center},
+      port/.style={font=\small\ttfamily, fill=white, inner sep=1.5pt}]
+    \node[dev] (r1) at (0,4.6) {R1};
+    \node[dev] (s1) at (0,2.3) {S1};
+    \node[dev] (a) at (-4,0) {PC-A\\VLAN 10};
+    \node[dev] (b) at (0,0) {PC-B\\VLAN 20};
+    \node[dev] (c) at (4,0) {PC-C\\VLAN 99};
+    \draw[thick] (r1) -- node[port, pos=0.2] {G0/0} node[right=4pt, font=\small] {802.1Q Trunk} node[port, pos=0.8] {G0/1} (s1);
+    \draw[thick] (s1) -- node[port] {Fa0/1} (a);
+    \draw[thick] (s1) -- node[port] {Fa0/2} (b);
+    \draw[thick] (s1) -- node[port] {Fa0/3} (c);
+  \end{tikzpicture}
+  \caption{แผนผังการเชื่อมต่อ ทุกเส้นใช้สาย Copper Straight-Through}
+  \label{fig:diagram}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\linewidth]{topology.png}
+  \caption{การเชื่อมต่อใน Cisco Packet Tracer หลังตั้งค่าแล้ว สถานะ Link เป็นสีเขียวทุกเส้น}
+  \label{fig:topology}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{llll}
+    \toprule
+    VLAN & ชื่อ & Network & หน้าที่ \\
+    \midrule
+    10  & USERS      & 192.168.10.0/26   & ผู้ใช้งาน \\
+    20  & SERVERS    & 192.168.10.64/26  & เซิร์ฟเวอร์ \\
+    99  & MANAGEMENT & 192.168.10.128/26 & บริหารจัดการอุปกรณ์ \\
+    999 & BLACKHOLE  & ไม่มี             & แยกพอร์ตที่ไม่ได้ใช้งาน \\
+    \bottomrule
+  \end{tabular}
+  \caption{VLAN ที่ใช้ในการทดลอง}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lclll}
+    \toprule
+    อุปกรณ์ & VLAN & IP Address & Subnet Mask & Default Gateway \\
+    \midrule
+    R1 G0/0.10 & 10 & 192.168.10.1   & 255.255.255.192 & ไม่มี \\
+    R1 G0/0.20 & 20 & 192.168.10.65  & 255.255.255.192 & ไม่มี \\
+    R1 G0/0.99 & 99 & 192.168.10.129 & 255.255.255.192 & ไม่มี \\
+    S1 VLAN 99 & 99 & 192.168.10.131 & 255.255.255.192 & 192.168.10.129 \\
+    PC-A       & 10 & 192.168.10.10  & 255.255.255.192 & 192.168.10.1 \\
+    PC-B       & 20 & 192.168.10.70  & 255.255.255.192 & 192.168.10.65 \\
+    PC-C       & 99 & 192.168.10.130 & 255.255.255.192 & 192.168.10.129 \\
+    \bottomrule
+  \end{tabular}
+  \caption{ตาราง IP Address}
+\end{table}
+
+\clearpage
+\section{การตั้งค่าอุปกรณ์}
+
+\subsection{Switch S1}
+
+\begin{multicols}{2}
+\footnotesize
+\begin{verbatim}
+enable
+configure terminal
+hostname S1
+vlan 10
+ name USERS
+vlan 20
+ name SERVERS
+vlan 99
+ name MANAGEMENT
+vlan 999
+ name BLACKHOLE
+exit
+interface range fa0/4-24
+ switchport mode access
+ switchport access vlan 999
+ shutdown
+interface fa0/1
+ switchport mode access
+ switchport access vlan 10
+ no shutdown
+interface fa0/2
+ switchport mode access
+ switchport access vlan 20
+ no shutdown
+interface fa0/3
+ switchport mode access
+ switchport access vlan 99
+ no shutdown
+interface g0/1
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,99
+ no shutdown
+interface vlan 99
+ ip address 192.168.10.131 255.255.255.192
+ no shutdown
+exit
+ip default-gateway 192.168.10.129
+end
+write memory
+\end{verbatim}
+\end{multicols}
+
+\subsection{Router R1}
+
+\begin{multicols}{2}
+\footnotesize
+\begin{verbatim}
+enable
+configure terminal
+hostname R1
+interface g0/0
+ no shutdown
+interface g0/0.10
+ encapsulation dot1Q 10
+ ip address 192.168.10.1 255.255.255.192
+interface g0/0.20
+ encapsulation dot1Q 20
+ ip address 192.168.10.65 255.255.255.192
+interface g0/0.99
+ encapsulation dot1Q 99
+ ip address 192.168.10.129 255.255.255.192
+end
+write memory
+\end{verbatim}
+\end{multicols}
+
+\section{ผลการตรวจสอบการทำงาน}
+
+\subsection{VLAN และพอร์ตบน S1}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{s1-vlan-brief.png}
+  \caption{\texttt{show vlan brief} พบ VLAN 10, 20, 99 และ 999 โดย Fa0/1, Fa0/2, Fa0/3 อยู่ VLAN 10, 20, 99
+    และ Fa0/4 ถึง Fa0/24 อยู่ VLAN 999 ส่วน Gig0/2 ยังอยู่ VLAN 1}
+  \label{fig:vlan}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{s1-int-status.png}
+  \caption{\texttt{show interfaces status} พอร์ต Fa0/1 ถึง Fa0/3 เชื่อมต่อแล้ว
+    และ Fa0/4 ถึง Fa0/21 ที่แสดงในภาพถูกปิด (\texttt{disabled}) ส่วน Fa0/22 ถึง Fa0/24 แสดงใน \cref{fig:s1-ip}}
+  \label{fig:status}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{s1-trunk.png}
+  \caption{\texttt{show interfaces trunk} พอร์ต Gig0/1 ทำงานเป็น Trunk แบบ 802.1Q
+    อนุญาต VLAN 10, 20 และ 99 โดยไม่มี VLAN 999}
+  \label{fig:trunk}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{s1-ip-brief.png}
+  \caption{\texttt{show ip interface brief} บน S1 พบ Vlan99 มี IP 192.168.10.131 สถานะ up/up
+    และ Fa0/4 ถึง Fa0/24 เป็น \texttt{administratively down} ส่วน Gig0/2 เป็น down เพราะไม่ได้ต่อสาย}
+  \label{fig:s1-ip}
+\end{figure}
+
+\subsection{Subinterface บน R1}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{r1-ip-brief.png}
+  \caption{\texttt{show ip interface brief} บน R1 พบ G0/0 และ Subinterface .10, .20, .99 สถานะ up/up
+    ส่วน G0/1 และ G0/2 ไม่ได้ใช้งานจึงเป็น \texttt{administratively down}}
+  \label{fig:r1-ip}
+\end{figure}
+
+\subsection{การทดสอบ Ping จาก PC-A}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.55\textheight]{ping-pca.png}
+  \caption{ผลการ ping จาก PC-A ไปยัง Gateway, PC-B และ Management IP ของ S1}
+  \label{fig:ping}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{llcc}
+    \toprule
+    ปลายทาง & อุปกรณ์ & ได้รับ Reply & TTL \\
+    \midrule
+    192.168.10.1   & Gateway ของ VLAN 10       & 4/4 & 255 \\
+    192.168.10.70  & PC-B                      & 3/4 & 127 \\
+    192.168.10.131 & S1 (ครั้งที่ 1)            & 2/4 & 254 \\
+    192.168.10.131 & S1 (ครั้งที่ 2)            & 4/4 & 254 \\
+    \bottomrule
+  \end{tabular}
+  \caption{สรุปผลการ ping}
+\end{table}
+
+ข้อความ \texttt{Request timed out} ในครั้งแรกเกิดขึ้นระหว่างที่อุปกรณ์กำลังค้นหา MAC Address ด้วย ARP
+เมื่อ ping ซ้ำจึงได้รับ Reply ครบ ผลนี้แสดงว่า R1 ส่งข้อมูลข้าม VLAN ได้
+
+\clearpage
+\section{Worksheet 1: Configuration Check}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{llXc}
+    \toprule
+    Checkpoint & Expected & Actual & Result \\
+    \midrule
+    VLANs exist          & VLAN 10, 20, 99, 999     & พบครบทั้ง 4 VLAN & Pass \\
+    Access ports         & Fa0/1, 2, 3 ถูก VLAN     & อยู่ VLAN 10, 20, 99 & Pass \\
+    Unused ports         & VLAN 999 และ Shutdown    & Fa0/4 ถึง 24 อยู่ VLAN 999 และถูกปิด & Pass \\
+    Trunk active         & VLAN 10, 20, 99 allowed  & Gig0/1 trunking, 10, 20, 99 & Pass \\
+    Router subinterfaces & up/up                    & .10, .20, .99 เป็น up/up & Pass \\
+    Management SVI       & VLAN 99 up/up            & 192.168.10.131 up/up & Pass \\
+    PC-A to PC-B         & Success                  & ได้รับ Reply 3/4 ในครั้งแรก & Pass \\
+    PC-A to S1           & Success                  & ได้รับ Reply 4/4 ในครั้งที่ 2 & Pass \\
+    \bottomrule
+  \end{tabularx}
+  \caption{ผลการตรวจสอบการตั้งค่า}
+\end{table}
+
+\section{Troubleshooting Challenge}
+
+\subsection{Scenario A: Wrong VLAN Assignment}
+
+เปลี่ยนพอร์ต Fa0/2 ของ PC-B ไปอยู่ VLAN 10 แล้ว ping 192.168.10.70 จาก PC-A
+จากนั้นเปลี่ยนกลับเป็น VLAN 20
+
+ผลที่สังเกตได้: เมื่อ PC-B อยู่ VLAN 10 การ ping จาก PC-A ไม่ได้รับ Reply (0/4)
+หลังเปลี่ยนกลับเป็น VLAN 20 ได้รับ Reply ครบ 4/4
+
+วิเคราะห์: PC-B ยังใช้ IP ในเครือข่าย 192.168.10.64/26 ของ VLAN 20 แต่พอร์ตอยู่ VLAN 10
+VLAN กับ IP Subnet จึงไม่ตรงกัน R1 ส่งข้อมูลไปยังเครือข่ายนี้ผ่าน VLAN 20 ซึ่งไม่มี PC-B อยู่
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\linewidth]{a1-break.png}
+  \caption{Scenario A ขั้นที่ 1: ย้าย Fa0/2 ไป VLAN 10}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.65\linewidth]{a2-ping-fail.png}
+  \caption{Scenario A ขั้นที่ 2: ping จาก PC-A ไป PC-B ไม่สำเร็จ}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\linewidth]{a3-restore.png}
+  \caption{Scenario A ขั้นที่ 3: ย้าย Fa0/2 กลับ VLAN 20}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.65\linewidth]{a4-ping-ok.png}
+  \caption{Scenario A หลังแก้ไข: ping ไป PC-B สำเร็จ 4/4}
+\end{figure}
+
+
+\subsection{Scenario B: Missing VLAN on Trunk}
+
+กำหนด Allowed VLAN ของ G0/1 เป็น 10, 20 แล้ว ping 192.168.10.131 จาก PC-A
+จากนั้นเปลี่ยนกลับเป็น 10, 20, 99
+
+ผลที่สังเกตได้: เมื่อนำ VLAN 99 ออกจาก Trunk การ ping จาก PC-A ไป 192.168.10.131 ไม่ได้รับ Reply
+(0/4 ทั้งสองครั้ง) หลังเพิ่ม VLAN 99 กลับ ครั้งแรกได้รับ Reply 1/4 และครั้งที่สองได้รับครบ 4/4
+
+วิเคราะห์: PC-A อยู่ VLAN 10 ส่วน Management IP ของ S1 อยู่ VLAN 99 ข้อมูลจึงต้องให้ R1 ส่งต่อเข้า VLAN 99
+ผ่าน Trunk เมื่อ Trunk ไม่อนุญาต VLAN 99 ข้อมูลจาก R1 จึงไปไม่ถึง S1
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\linewidth]{b1-break.png}
+  \caption{Scenario B ขั้นที่ 1: กำหนด Allowed VLAN เป็น 10, 20}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.65\linewidth]{b2-ping-fail.png}
+  \caption{Scenario B ขั้นที่ 2: ping จาก PC-A ไป S1 ไม่สำเร็จ}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\linewidth]{b3-restore.png}
+  \caption{Scenario B ขั้นที่ 3: กำหนด Allowed VLAN กลับเป็น 10, 20, 99}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.55\linewidth]{b4-ping-ok.png}
+  \caption{Scenario B หลังแก้ไข: ping ไป S1 สำเร็จ}
+\end{figure}
+
+
+\subsection{Scenario C: Wrong Gateway}
+
+เปลี่ยน Default Gateway ของ PC-A เป็น 192.168.10.65 แล้ว ping 192.168.10.70 และ 192.168.10.131
+จากนั้นเปลี่ยนกลับเป็น 192.168.10.1
+
+ผลที่สังเกตได้: เมื่อเปลี่ยน Gateway เป็น 192.168.10.65 การ ping ไปยัง 192.168.10.70 และ 192.168.10.131
+ยังได้รับ Reply ครบ 4/4 ซึ่งต่างจากที่ใบงานคาดไว้ เมื่อปิด Proxy ARP บน G0/0.10 ของ R1 และล้าง ARP Cache
+การ ping ทั้งสองปลายทางไม่ได้รับ Reply (0/4) หลังเปิด Proxy ARP และเปลี่ยน Gateway กลับเป็น 192.168.10.1
+การ ping ได้รับ Reply ครบ 4/4
+
+วิเคราะห์: 192.168.10.65 ไม่อยู่ใน Subnet เดียวกับ PC-A จึงใช้เป็น Gateway ไม่ได้ตามการออกแบบ
+แต่เมื่อ PC-A ส่ง ARP ถามหา 192.168.10.65 ใน VLAN 10 R1 ตอบด้วย MAC Address ของตัวเอง (Proxy ARP)
+จึงยังส่งข้อมูลต่อได้ ผลการปิด Proxy ARP ยืนยันสาเหตุนี้
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.42\textheight]{c1-gw65.png}
+  \caption{Scenario C: Gateway เป็น 192.168.10.65 แต่ยัง ping ได้}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\linewidth]{c2-proxyoff.png}
+  \caption{ปิด Proxy ARP บน R1 เพื่อหาสาเหตุ}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.42\textheight]{c3-ping-fail.png}
+  \caption{หลังปิด Proxy ARP และล้าง ARP Cache ping ไม่สำเร็จ}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\linewidth]{c4-proxyon.png}
+  \caption{เปิด Proxy ARP กลับ}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.42\textheight]{c5-restored.png}
+  \caption{Scenario C หลังเปลี่ยน Gateway กลับเป็น 192.168.10.1}
+\end{figure}
+
+
+\section{Worksheet 2: Design Understanding}
+
+\begin{exercises}
+ \item Why is VLAN 99 used for management? (เหตุใดจึงใช้ VLAN 99 สำหรับการบริหารจัดการอุปกรณ์)
+
+  VLAN 99 ใช้แยกข้อมูลสำหรับการบริหารจัดการอุปกรณ์ออกจากข้อมูลของผู้ใช้งาน
+  Management IP ของ S1 (192.168.10.131) จึงอยู่คนละเครือข่ายกับ PC ของผู้ใช้
+  ทำให้จำกัดการเข้าถึง Switch ได้ง่ายขึ้น
+  นอกจากนี้ยังไม่ต้องใช้ VLAN 1 ซึ่งเป็นค่าเริ่มต้นของทุกพอร์ตและมีความเสี่ยงด้านความปลอดภัยสูงกว่า
+
+  \item Why is VLAN 999 assigned to unused ports? (เหตุใดจึงกำหนด VLAN 999 ให้พอร์ตที่ไม่ได้ใช้งาน)
+
+  VLAN 999 ไม่มี IP Address ไม่มี Gateway และไม่ได้รับอนุญาตบน Trunk (\cref{fig:trunk})
+  อุปกรณ์ที่เสียบเข้าพอร์ตใน VLAN นี้จึงติดต่อกับอุปกรณ์อื่นไม่ได้ แม้พอร์ตจะถูกเปิดขึ้นมาก็ตาม
+  การกำหนด VLAN 999 ร่วมกับคำสั่ง \texttt{shutdown} จึงเป็นการป้องกันสองชั้น
+
+  \item What does 802.1Q tagging do? (802.1Q Tagging ทำหน้าที่อะไรในการรับส่งข้อมูลผ่าน Trunk)
+
+  802.1Q เพิ่มข้อมูลขนาด 4 ไบต์ (Tag) ลงในเฟรม Ethernet ก่อนส่งผ่าน Trunk
+  Tag นี้มีหมายเลข VLAN (VLAN ID) อุปกรณ์ปลายทางจึงรู้ว่าเฟรมเป็นของ VLAN ใด
+  สาย Trunk เส้นเดียวจึงรับส่งข้อมูลของหลาย VLAN ได้
+  เมื่อเฟรมออกจากพอร์ต Access ไปยัง PC Switch จะนำ Tag ออกก่อน
+  ในการทดลองนี้ R1 ใช้คำสั่ง \texttt{encapsulation dot1Q} เพื่อจับคู่ Tag กับ Subinterface แต่ละตัว
+
+  \item Why does each VLAN require a different subnet? (เหตุใดแต่ละ VLAN จึงต้องมี Subnet ที่แตกต่างกัน)
+
+  แต่ละ VLAN เป็น Broadcast Domain แยกกัน จึงต้องเป็นเครือข่าย IP คนละเครือข่าย
+  R1 เลือก Subinterface ที่จะส่งข้อมูลออกจาก Network ปลายทาง และไม่ยอมให้สอง Interface ใช้ Subnet ซ้อนกัน
+  หากสอง VLAN ใช้ Subnet เดียวกัน PC จะเข้าใจว่าปลายทางอยู่ในเครือข่ายเดียวกัน
+  จึงส่ง ARP หาปลายทางโดยตรงแทนการส่งไปที่ Gateway และข้อมูลจะไม่ข้าม VLAN
+  ผลของ Scenario A แสดงว่าเมื่อ VLAN กับ Subnet ไม่ตรงกัน การสื่อสารจะล้มเหลว
+\end{exercises}
+
+\section{Assessment Questions}
+
+\begin{exercises}
+  \item อุปกรณ์ใดทำหน้าที่ Inter-VLAN Routing
+
+  R1 (Cisco 2911) ทำหน้าที่ Inter-VLAN Routing
+  โดยใช้ Subinterface G0/0.10, G0/0.20 และ G0/0.99 บนพอร์ตจริงเพียงพอร์ตเดียว ตามวิธี Router-on-a-Stick
+
+  \item เพราะเหตุใด PC ที่อยู่ต่าง VLAN จึงสามารถสื่อสารกันได้
+
+  เมื่อปลายทางอยู่ต่าง Subnet PC จะส่งข้อมูลไปยัง Default Gateway ซึ่งคือ Subinterface ของ R1 ใน VLAN เดียวกัน
+  R1 ตรวจสอบ IP ปลายทาง แล้วส่งข้อมูลออกทาง Subinterface ของ VLAN ปลายทางพร้อม Tag ใหม่
+  ข้อมูลจึงกลับไปที่ S1 และถึงเครื่องปลายทาง
+  ค่า TTL 127 จากการ ping PC-B (ค่าเริ่มต้นคือ 128) แสดงว่าข้อมูลผ่าน Router 1 ครั้ง
+
+  \item หาก Trunk ถูกถอดออกจะเกิดอะไรขึ้น
+
+  R1 จะไม่ได้รับข้อมูลจาก S1 การสื่อสารข้าม VLAN ทั้งหมดจึงล้มเหลว
+  และ PC ทุกเครื่อง ping Gateway ของตัวเองไม่ได้
+  อุปกรณ์ที่อยู่ VLAN เดียวกันยังสื่อสารกันได้ผ่าน S1 เช่น PC-C ยัง ping Management IP ของ S1 ได้
+  ผลที่ได้จะคล้าย Scenario B แต่เกิดกับทุก VLAN แทนที่จะเกิดกับ VLAN 99 เพียง VLAN เดียว
+
+  \item เหตุใดจึงหลีกเลี่ยงการใช้ VLAN 1
+
+  VLAN 1 เป็นค่าเริ่มต้นของทุกพอร์ต และเป็น Native VLAN ของ Trunk โดยค่าเริ่มต้น
+  ผู้ที่เสียบสายเข้าพอร์ตที่ยังไม่ได้ตั้งค่าจะอยู่ใน VLAN 1 ทันที
+  นอกจากนี้ข้อมูลควบคุมของ Switch เช่น CDP และ DTP ก็รับส่งใน VLAN 1
+  การใช้ VLAN 1 จึงเพิ่มโอกาสถูกโจมตี เช่น VLAN Hopping ซึ่งเป็นการส่งข้อมูลข้าม VLAN โดยไม่ผ่าน Router
+
+  \item การปล่อยพอร์ตที่ไม่ได้ใช้งานให้เปิดอยู่มีความเสี่ยงด้านความปลอดภัยอย่างไร
+
+  ผู้ที่ไม่ได้รับอนุญาตสามารถเสียบสายแล้วเข้าเครือข่ายได้ทันที
+  พอร์ตที่ยังเป็นค่าเริ่มต้นจะอยู่ใน VLAN 1 และอาจเจรจาเป็น Trunk ผ่าน DTP ได้ ทำให้เข้าถึงได้ทุก VLAN
+  นอกจากนี้ยังเสี่ยงต่อการดักฟังข้อมูล Broadcast การตั้ง DHCP Server ปลอม
+  และการส่ง MAC Address จำนวนมากจนตาราง MAC ของ Switch เต็ม
+  การทดลองนี้ลดความเสี่ยงด้วยคำสั่ง \texttt{switchport mode access} การย้ายพอร์ตไป VLAN 999 และคำสั่ง \texttt{shutdown}
+\end{exercises}

@@ -1,0 +1,9 @@
+[0] Config.pm:344> INFO - This is Biber 2.24
+[0] Config.pm:347> INFO - Logfile is 'build/main.blg'
+[48] biber:357> INFO - === Sun Dec 13, 2026, 13:02:52
+[61] Biber.pm:434> INFO - Reading 'build/main.bcf'
+[107] Biber.pm:1017> INFO - Found 0 citekeys in bib section 0
+[118] bbl.pm:707> INFO - Writing 'build/main.bbl' with encoding 'UTF-8'
+[118] bbl.pm:810> INFO - Output to build/main.bbl
+[118] Biber.pm:133> WARN - The file 'build/main.bcf' does not contain any citations!
+[118] Biber.pm:135> INFO - WARNINGS: 1
