@@ -19,6 +19,8 @@
 | :-------: | :------------------------------ | :--------: | :----------: | :-------------------------: |
 | **ASS01** | Assignment 01                   |    PDF     | 🟢 Completed | [ดูงาน](ASSIGNMENTS/ASS01/) |
 | **ASS02** | Assignment 02: Network Topology |  PDF, PKT  | 🟢 Completed | [ดูงาน](ASSIGNMENTS/ASS02/) |
+| **ASS03** | Assignment 03 |  PDF, PKT  | 🟢 Completed | [ดูงาน](ASSIGNMENTS/ASS03/) |
+
 
 ### 2. งานปฏิบัติการ (Laboratory)
 
