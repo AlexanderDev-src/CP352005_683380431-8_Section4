@@ -1,0 +1,51 @@
+% Ass03: ตั้งค่า PC02, PC03, PC12, PC13 ให้ ping กันได้ทุกเครื่อง
+
+% \pingshot{PC}{ปลายทาง 1}{ปลายทาง 2}: ภาพเดียวมีผล ping ทั้งสองปลายทาง
+\newcommand{\pingshot}[3]{%
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\linewidth,height=0.42\textheight,keepaspectratio]{pc#1ping}
+    \caption{ผลการ ping จาก PC#1 ไปยัง PC#2 และ PC#3}
+  \end{figure}}
+
+\section{สมาชิกในกลุ่ม}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{clll}
+    \toprule
+    ลำดับ & ชื่อ-นามสกุล & รหัสนักศึกษา & kkumail \\
+    \midrule
+    1 & นายพัชรพล พันทวี       & 683380431-8 & patcharapol.pan@kkumail.com \\
+    2 & นายธราเทพ ภาคโพธิ์     & 683380659-8 & tharathep.pa@kkumail.com \\
+    3 & นายณัฐปคัลป์ นุขันธ์     & 683380414-8 & nutpakhan.n@kkumail.com \\
+    4 & นางสาวปณิตา โชควิริยะ & 683380426-1 & panita.cho@kkumail.com \\
+    5 & นายรชต กรกิจมั่นคง     & 683380146-7 & rachata.kor@kkumail.com \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{ค่า config ของ PC}
+
+\begin{table}[H]
+  \centering
+  \caption{ค่าที่ตั้งให้กับ PC02, PC03, PC12 และ PC13}
+  \begin{tabular}{llll}
+    \toprule
+    อุปกรณ์ & Default Gateway & IPv4 Address & Subnet Mask \\
+    \midrule
+    PC02 & 192.168.1.1 & 192.168.1.3 & 255.255.255.0 \\
+    PC03 & 192.168.1.1 & 192.168.1.4 & 255.255.255.0 \\
+    PC12 & 192.168.0.1 & 192.168.0.4 & 255.255.255.0 \\
+    PC13 & 192.168.0.1 & 192.168.0.3 & 255.255.255.0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\clearpage
+\section{ผลการทดสอบการ ping}
+
+\pingshot{02}{01}{12}
+\pingshot{03}{01}{13}
+\pingshot{12}{11}{02}
+\pingshot{13}{11}{03}
