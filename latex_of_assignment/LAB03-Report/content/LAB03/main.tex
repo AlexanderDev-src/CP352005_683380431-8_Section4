@@ -1,0 +1,700 @@
+% ---------------------------------------------------------------
+% content/LAB03/main.tex - รายงานผล Lab 03
+% คำแนะนำ "วิธีบันทึก" จากต้นฉบับอยู่ใน \idea{...} เห็นเฉพาะ make draft
+% ---------------------------------------------------------------
+\idea{แคปภาพให้ใช้ได้จริง: ให้เห็นทั้งคำสั่งที่พิมพ์และผลลัพธ์ในภาพเดียวกัน /
+แคปเฉพาะหน้าต่างด้วย Win + Shift + S แล้ววางในเอกสารด้วย Ctrl + V /
+เขียนใต้ภาพหนึ่งประโยคว่าภาพนี้พิสูจน์อะไร}
+
+\section{ข้อมูลผู้จัดทำและวัตถุประสงค์}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{ll}
+    \toprule
+    รายการ & ข้อมูล \\
+    \midrule
+    ชื่อ-นามสกุล & พัชรพล พันทวี \\
+    รหัสนักศึกษา & 683380431-8 \\
+    วันที่ทำแล็บ & 19 ธันวาคม 2569 \\
+    \bottomrule
+  \end{tabular}
+  \caption{ข้อมูลผู้จัดทำ}
+\end{table}
+
+\textbf{วัตถุประสงค์}
+
+\begin{enumerate}
+  \item ตั้งค่า VLAN, Trunk และ Router-on-a-Stick ให้ PC ต่าง VLAN ติดต่อกันได้
+  \item ส่งไฟล์พร้อมข้อมูล MIME type จาก Client ไป Server ผ่าน TCP port 65432
+  \item ใช้ Wireshark ตรวจสอบการสื่อสารระหว่าง Client กับ Server
+\end{enumerate}
+
+\section{Topology และค่าที่ใช้}
+
+PC1 และ PC2 อยู่คนละ VLAN และติดต่อกันผ่าน Router R1 ซึ่งต่อกับสวิตช์ด้วยสาย Trunk เส้นเดียว
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{topology.png}
+  \caption{ผังการเชื่อมต่อที่ใช้จริงในห้องแล็บ}
+  \label{fig:topology}
+\end{figure}
+
+\idea{วิธีบันทึก: เทียบ IP ในตารางกับค่าที่ตั้งจริงบน R1 และ PC ถ้าไม่ตรงให้แก้ตามของจริง
+ชื่อพอร์ตของ R1 ดูได้จาก show ip interface brief ส่วนรุ่นอุปกรณ์ดูจาก show version}
+
+\begin{table}[H]
+  \centering
+  \small
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{lllll}
+    \toprule
+    อุปกรณ์ & พอร์ต & VLAN & IP & Gateway \\
+    \midrule
+    PC1 (Client)     & Switch1 Fa0/4 & 10 & 192.168.10.10/24 & 192.168.10.1 \\
+    PC2 (Server)     & Switch1 Fa0/5 & 20 & 192.168.20.20/24 & 192.168.20.1 \\
+    R1 พอร์ตย่อย .10 & Gi0/0/0.10    & 10 & 192.168.10.1/24  & ไม่ต้องตั้ง \\
+    R1 พอร์ตย่อย .20 & Gi0/0/0.20    & 20 & 192.168.20.1/24  & ไม่ต้องตั้ง \\
+    Switch1 ไป R1    & Fa0/1 ต่อกับ R1 Gi0/0/0 (ช่อง F0 ที่ตู้) & Trunk 10, 20 & ไม่มี & ไม่มี \\
+    \bottomrule
+  \end{tabular}
+  \caption{พอร์ต VLAN และ IP Address ที่ใช้}
+\end{table}
+
+\subsection*{การเสียบสายที่ตู้}
+
+สาย LAN สีน้ำเงินเสียบที่ R1 F0 และ Switch L2/1 ช่อง 1, 4, 5
+ส่วนสาย Console สีฟ้าอ่อนย้ายระหว่างช่อง R1 กับ SW L2-1 ตามอุปกรณ์ที่กำลังตั้งค่า
+
+\begin{figure}[H]
+  \centering
+  \begin{minipage}[t]{0.46\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{rack-console-r1.jpg}\par\vspace{0.4em}
+    {\small สาย Console อยู่ช่อง R1 ตอนตั้งค่า Router}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.46\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{rack-console-sw.jpg}\par\vspace{0.4em}
+    {\small สาย Console อยู่ช่อง SW L2-1 ตอนตั้งค่า Switch}
+  \end{minipage}
+  \caption{การเสียบสาย LAN และสาย Console ที่ตู้อุปกรณ์}
+  \label{fig:rack}
+\end{figure}
+
+\section{ผลการตั้งค่า Switch}
+\label{sec:switch}
+
+Switch1 แยก PC1 ไว้ VLAN 10, PC2 ไว้ VLAN 20 และใช้ Fa0/1 เป็น Trunk ไปยัง R1
+
+\subsection{ตรวจว่าพอร์ตไหนเป็นของเครื่องใด}
+\label{sec:findport}
+
+\texttt{show interfaces status} พบพอร์ตที่มีสาย 3 พอร์ต จากนั้นถอดสายทีละเส้นแล้วดูข้อความที่สวิตช์แจ้ง
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.68\linewidth]{s1-int-status.png}
+  \caption{ผล \texttt{show interfaces status} พอร์ต Fa0/1, Fa0/4 และ Fa0/5 ขึ้น connected}
+  \label{fig:status}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lcl}
+    \toprule
+    สายที่ถอด & เวลาใน log & พอร์ตที่เปลี่ยนเป็น down \\
+    \midrule
+    R1  & 01:03:47 & FastEthernet0/1 \\
+    PC1 & 01:05:38 & FastEthernet0/4 \\
+    PC2 & 01:07:00 & FastEthernet0/5 \\
+    \bottomrule
+  \end{tabular}
+  \caption{พอร์ตของสายแต่ละเส้น}
+\end{table}
+
+\subsection{คำสั่งที่ใช้}
+
+\begin{multicols}{2}
+\footnotesize
+\begin{verbatim}
+enable
+configure terminal
+hostname Switch1
+vlan 10
+ name CLIENT
+vlan 20
+ name SERVER
+exit
+interface fastEthernet 0/4
+ switchport mode access
+ switchport access vlan 10
+ no shutdown
+interface fastEthernet 0/5
+ switchport mode access
+ switchport access vlan 20
+ no shutdown
+interface fastEthernet 0/1
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20
+ no shutdown
+end
+copy running-config startup-config
+\end{verbatim}
+\end{multicols}
+
+\subsection{ผล show vlan brief}
+
+{\footnotesize
+\begin{verbatim}
+Switch1#show vlan brief
+
+VLAN Name                             Status    Ports
+---- -------------------------------- --------- -------------------------------
+1    default                          active    Fa0/2, Fa0/3, Fa0/6, Fa0/7
+                                                Fa0/8, Fa0/9, Fa0/10, Fa0/11
+                                                Fa0/12, Fa0/13, Fa0/14, Fa0/15
+                                                Fa0/16, Fa0/17, Fa0/18, Fa0/19
+                                                Fa0/20, Fa0/21, Fa0/22, Fa0/23
+                                                Fa0/24, Gi0/1, Gi0/2
+10   CLIENT                           active    Fa0/4
+20   SERVER                           active    Fa0/5
+30   Operations                       active
+40   VLAN40                           active
+50   VLAN50                           active
+100  Management                       active
+101  UserGroupA                       active
+102  UserGroupB                       active
+999  NATIVE                           active
+1000 Native                           active
+1002 fddi-default                     act/unsup
+1003 token-ring-default               act/unsup
+1004 fddinet-default                  act/unsup
+1005 trnet-default                    act/unsup
+\end{verbatim}
+}
+
+Fa0/4 อยู่ VLAN 10 และ Fa0/5 อยู่ VLAN 20
+ส่วน VLAN 30 ถึง 1000 มีอยู่ในสวิตช์ก่อนแล้ว ไม่ได้ใช้ในแล็บนี้
+
+\subsection{ผล show interfaces trunk}
+
+{\footnotesize
+\begin{verbatim}
+Switch1#show interfaces trunk
+
+Port        Mode         Encapsulation  Status        Native vlan
+Fa0/1       on           802.1q         trunking      1
+
+Port        Vlans allowed on trunk
+Fa0/1       10,20
+
+Port        Vlans allowed and active in management domain
+Fa0/1       10,20
+
+Port        Vlans in spanning tree forwarding state and not pruned
+Fa0/1       10,20
+\end{verbatim}
+}
+
+Fa0/1 ทำงานเป็น Trunk แบบ 802.1Q และส่งข้อมูลของ VLAN 10 กับ 20 ได้
+
+\section{ผลการตั้งค่า Router}
+\label{sec:router}
+
+\subsection{คำสั่งที่ใช้}
+
+\begin{multicols}{2}
+\footnotesize
+\begin{verbatim}
+enable
+configure terminal
+hostname Router1
+interface gigabitEthernet 0/0/0
+ no ip address
+ no shutdown
+interface gigabitEthernet 0/0/0.10
+ encapsulation dot1Q 10
+ ip address 192.168.10.1 255.255.255.0
+interface gigabitEthernet 0/0/0.20
+ encapsulation dot1Q 20
+ ip address 192.168.20.1 255.255.255.0
+end
+copy running-config startup-config
+\end{verbatim}
+\end{multicols}
+
+\subsection{ผล show ip interface brief}
+
+{\footnotesize
+\begin{verbatim}
+Router1#show ip interface brief
+Interface              IP-Address      OK? Method Status                Protocol
+GigabitEthernet0/0/0   unassigned      YES unset  up                    up
+Gi0/0/0.10             192.168.10.1    YES manual up                    up
+Gi0/0/0.20             192.168.20.1    YES manual up                    up
+GigabitEthernet0/0/1   unassigned      YES unset  down                  down
+GigabitEthernet0/0/2   unassigned      YES unset  down                  down
+GigabitEthernet0/0/3   unassigned      YES unset  down                  down
+Serial0/1/0            unassigned      YES unset  up                    up
+Serial0/1/1            unassigned      YES unset  up                    up
+\end{verbatim}
+}
+
+Gi0/0/0 และพอร์ตย่อยทั้งสองสถานะ up/up โดย .10 เป็น gateway ของ VLAN 10 และ .20 เป็น gateway ของ VLAN 20
+
+\subsection{ผล show ip route}
+
+{\footnotesize
+\begin{verbatim}
+Router1#show ip route
+Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP
+(ตัดคำอธิบายรหัสที่เหลือออก)
+
+Gateway of last resort is not set
+
+      192.168.10.0/24 is variably subnetted, 2 subnets, 2 masks
+C        192.168.10.0/24 is directly connected, GigabitEthernet0/0/0.10
+L        192.168.10.1/32 is directly connected, GigabitEthernet0/0/0.10
+      192.168.20.0/24 is variably subnetted, 2 subnets, 2 masks
+C        192.168.20.0/24 is directly connected, GigabitEthernet0/0/0.20
+L        192.168.20.1/32 is directly connected, GigabitEthernet0/0/0.20
+\end{verbatim}
+}
+
+Router1 มีเส้นทางแบบเชื่อมต่อโดยตรง (C) ไปทั้ง 192.168.10.0/24 และ 192.168.20.0/24
+จึงส่งข้อมูลข้ามสอง VLAN ได้โดยไม่ต้องตั้ง static route
+
+\section{ผลการทดสอบเครือข่าย}
+\label{sec:nettest}
+
+\idea{วิธีบันทึก: รันใน Command Prompt ของ PC1 แล้วจดตัวเลขจากบรรทัดสรุปท้ายผล ping
+คือ Received, Lost และ Average}
+
+\subsection{ค่า IP ของ PC}
+
+PC1 (เฉพาะการ์ดที่ใช้ในแล็บ)
+
+{\footnotesize
+\begin{verbatim}
+Ethernet adapter Ethernet 2:
+   IPv4 Address. . . . . . . . . . . : 192.168.10.10
+   Subnet Mask . . . . . . . . . . . : 255.255.255.0
+   Default Gateway . . . . . . . . . : 192.168.10.1
+\end{verbatim}
+}
+
+PC2 (เฉพาะการ์ดที่ใช้ในแล็บ)
+
+{\footnotesize
+\begin{verbatim}
+Ethernet adapter Ethernet 2:
+   IPv4 Address. . . . . . . . . . . : 192.168.20.20
+   Subnet Mask . . . . . . . . . . . : 255.255.255.0
+   Default Gateway . . . . . . . . . : 192.168.20.1
+\end{verbatim}
+}
+
+\subsection{ผล ping จาก PC1}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{llcccc}
+    \toprule
+    ปลายทาง & คำสั่ง & Received / Sent & Average (ms) & TTL & ผล \\
+    \midrule
+    Gateway ของ PC1 & \texttt{ping 192.168.10.1}  & 4 / 4 & 0 & 255 & ผ่าน \\
+    Gateway ของ PC2 & \texttt{ping 192.168.20.1}  & 4 / 4 & 0 & 255 & ผ่าน \\
+    PC2             & \texttt{ping 192.168.20.20} & 4 / 4 & 0 & 127 & ผ่าน \\
+    \bottomrule
+  \end{tabular}
+  \caption{สรุปผลการ ping จาก PC1}
+\end{table}
+
+{\footnotesize
+\begin{verbatim}
+C:\Users\CYCP422012_sec.3>ping 192.168.20.20
+
+Pinging 192.168.20.20 with 32 bytes of data:
+Reply from 192.168.20.20: bytes=32 time<1ms TTL=127
+Reply from 192.168.20.20: bytes=32 time<1ms TTL=127
+Reply from 192.168.20.20: bytes=32 time<1ms TTL=127
+Reply from 192.168.20.20: bytes=32 time<1ms TTL=127
+
+Ping statistics for 192.168.20.20:
+    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),
+Approximate round trip times in milli-seconds:
+    Minimum = 0ms, Maximum = 0ms, Average = 0ms
+\end{verbatim}
+}
+
+\subsection{ผล tracert}
+
+{\footnotesize
+\begin{verbatim}
+C:\Users\CYCP422012_sec.3>tracert -d 192.168.20.20
+
+Tracing route to 192.168.20.20 over a maximum of 30 hops
+
+  1    <1 ms    <1 ms    <1 ms  192.168.10.1
+  2    <1 ms    <1 ms    <1 ms  192.168.20.20
+
+Trace complete.
+\end{verbatim}
+}
+
+\textbf{สรุปผล:} ข้อมูลจาก PC1 ผ่าน Router1 (192.168.10.1) หนึ่งตัวก่อนถึง PC2
+
+\subsection{ตาราง ARP และ MAC}
+
+{\footnotesize
+\begin{verbatim}
+C:\Users\CYCP422012_sec.3>arp -a
+
+Interface: 192.168.10.10 --- 0xc
+  Internet Address      Physical Address      Type
+  192.168.10.1          44-c2-0c-b9-ea-80     dynamic
+  224.0.0.22            01-00-5e-00-00-16     static
+  224.0.0.252           01-00-5e-00-00-fc     static
+\end{verbatim}
+
+\begin{minipage}{\linewidth}
+\begin{verbatim}
+Switch1>show mac address-table
+          Mac Address Table
+-------------------------------------------
+
+Vlan    Mac Address       Type        Ports
+----    -----------       --------    -----
+ All    0013.c4f7.b580    STATIC      CPU
+ All    0100.0ccc.cccc    STATIC      CPU
+ All    0100.0ccc.cccd    STATIC      CPU
+ All    0100.0cdd.dddd    STATIC      CPU
+ All    44c2.0cb9.ea80    DYNAMIC     Fa0/1
+  10    44c2.0cb9.ea80    DYNAMIC     Fa0/1
+  10    bc07.1d8c.7ef5    DYNAMIC     Fa0/4
+  20    9803.8e09.17a4    DYNAMIC     Fa0/5
+Total Mac Addresses for this criterion: 8
+\end{verbatim}
+\end{minipage}
+}
+
+Switch1 เรียนรู้ว่า PC1 อยู่ที่ Fa0/4 ใน VLAN 10, PC2 อยู่ที่ Fa0/5 ใน VLAN 20
+และ Router1 อยู่ที่พอร์ต Trunk Fa0/1
+
+\textbf{สรุปผล:} PC1 รู้จัก MAC ของ Router1 แต่ไม่มี MAC ของ PC2 เพราะ PC2 อยู่คนละ subnet
+PC1 จึงส่งผ่าน gateway และ ARP ไปไม่ถึง VLAN อื่น
+
+\section{ผลการส่งไฟล์}
+\label{sec:transfer}
+
+\idea{วิธีบันทึก: รัน Server บน PC2 ก่อน แล้วรัน Client บน PC1 แคปหน้าจอทั้งสองเครื่องหลังส่งเสร็จ
+ขนาดไฟล์ดูจากคลิกขวาที่ไฟล์ใน storage/ แล้วเลือก Properties}
+
+\subsection{คำสั่งที่ใช้}
+
+PC2 (Server)
+
+{\footnotesize
+\begin{verbatim}
+python server/main_enhanced.py --host 0.0.0.0 --port 65432 --verbose
+\end{verbatim}
+}
+
+PC1 (Client)
+
+{\footnotesize
+\begin{verbatim}
+python client/main_enhanced.py assets/sample.png --host 192.168.20.20 --port 65432
+\end{verbatim}
+}
+
+\subsection{หน้าจอการทำงาน}
+
+ผลบน PC2 (Server) ในรอบเดียวกัน
+
+{\footnotesize
+\begin{verbatim}
+[18:25:15] INFO: Starting server with host=0.0.0.0, port=65432, storage=storage
+[18:25:15] INFO: Server listening on 0.0.0.0:65432
+[18:51:43] INFO: Connection from ('192.168.10.10', 28221)
+[18:51:43] INFO: Receiving image/png (108 bytes)
+[18:51:43] INFO: Saved to storage\received_d4f7.png
+[18:51:43] INFO: Client ('192.168.10.10', 28221) closed connection
+[18:51:43] INFO: Connection with ('192.168.10.10', 28221) closed
+\end{verbatim}
+}
+
+ผลบน PC1 (Client)
+
+{\footnotesize
+\begin{verbatim}
+[18:51:41] INFO: Starting client with 1 files to 192.168.20.20:65432
+[18:51:41] INFO: Connected to 192.168.20.20:65432
+[18:51:41] INFO: Sent assets/sample.png (108 bytes) as image/png
+[18:51:41] INFO: Connection closed. Sent: 1, Failed: 0
+[18:51:41] INFO: All files sent successfully
+\end{verbatim}
+}
+
+โฟลเดอร์ \texttt{storage/} บน PC2 มีไฟล์ที่ได้รับ 3 ไฟล์ ตามจำนวนครั้งที่ส่งสำเร็จ:
+\texttt{received\_047f.png} (18:48), \texttt{received\_d4f7.png} (18:51)
+และ \texttt{received\_d836.png} (19:12)
+
+\subsection{ไฟล์ที่ Server ได้รับ}
+\label{sec:received}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{llcc}
+    \toprule
+    ไฟล์ & MIME type & ขนาดที่แจ้งใน header (ไบต์) & ขนาดไฟล์จริง (ไบต์) \\
+    \midrule
+    sample.png & image/png & 108 & 108 (จาก log ของ Server) \\
+    \bottomrule
+  \end{tabular}
+  \caption{ขนาดไฟล์ที่แจ้งและที่ได้รับ}
+\end{table}
+
+\textbf{สรุปผล:} ขนาดที่ Server รับตรงกับ size ใน header คือ 108 ไบต์ แสดงว่าได้รับไฟล์ครบ
+
+\section{ผลจาก Wireshark}
+\label{sec:wireshark}
+
+\idea{วิธีบันทึก: เลือกการ์ด Ethernet กรอง tcp port 65432 และกดเริ่มจับก่อนส่งไฟล์
+IP ในภาพต้องเป็นของ PC1 กับ PC2 ไม่ใช่ 127.0.0.1}
+
+\subsection{ลำดับการสื่อสาร}
+\label{sec:sequence}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{ws-pc2-tcp.jpg}
+  \caption{Wireshark บน PC2 แสดงแพ็กเก็ตครบตั้งแต่ SYN ถึงการปิดด้วย FIN}
+  \label{fig:tcp}
+\end{figure}
+
+ผลที่จับบน PC2 (ไฟล์ \texttt{Lab3\_PC2.pcapng}) PC1 ใช้พอร์ต 28221 ส่วน PC2 ใช้พอร์ต 65432
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{clllccc}
+    \toprule
+    แพ็กเก็ต & ช่วง & ทิศทาง & Flag & Seq & Ack & Len (ไบต์) \\
+    \midrule
+    11 & เปิด           & PC1 ไป PC2 & SYN      & 0   & ไม่มี & 0 \\
+    12 & เปิด           & PC2 ไป PC1 & SYN, ACK & 0   & 1     & 0 \\
+    13 & เปิด           & PC1 ไป PC2 & ACK      & 1   & 1     & 0 \\
+    14 & ส่งไฟล์        & PC1 ไป PC2 & PSH, ACK & 1   & 1     & 148 \\
+    15 & ปิด            & PC1 ไป PC2 & FIN, ACK & 149 & 1     & 0 \\
+    16 & ตอบรับ         & PC2 ไป PC1 & ACK      & 1   & 150   & 0 \\
+    17 & Server ตอบกลับ & PC2 ไป PC1 & PSH, ACK & 1   & 150   & 3 \\
+    18 & ปิด            & PC2 ไป PC1 & FIN, ACK & 4   & 150   & 0 \\
+    19 & ปิด            & PC1 ไป PC2 & ACK      & 150 & 5     & 0 \\
+    \bottomrule
+  \end{tabular}
+  \caption{ลำดับแพ็กเก็ต TCP ที่จับบน PC2}
+  \label{tab:tcp}
+\end{table}
+
+ข้อมูล 3 ไบต์ที่ Server ตอบกลับในแพ็กเก็ต 17 คือ \texttt{4f 4b 0a} หรือคำว่า OK ตามด้วยการขึ้นบรรทัดใหม่
+
+\subsection{ข้อมูลภายในแพ็กเก็ต}
+\label{sec:payload}
+
+\idea{วิธีบันทึก: คลิกขวาที่แพ็กเก็ต PSH, ACK เลือก Follow > TCP Stream แล้วแคปทั้งหน้าต่าง}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\linewidth]{ws-pc1-packet55.jpg}
+  \caption{แพ็กเก็ตที่ส่งไฟล์ จับบน PC1 เห็น JSON header ตามด้วยเนื้อไฟล์ PNG}
+  \label{fig:payload}
+\end{figure}
+
+ข้อมูลที่อ่านได้: หัวข้อมูลคือ \texttt{\{"mime\_type": "image/png", "size": 108\}}
+ตามด้วยเนื้อไฟล์ที่ขึ้นต้นด้วย PNG
+
+\subsection{หลักฐานว่าข้อมูลผ่าน Router}
+
+\idea{วิธีบันทึก: เลือกแพ็กเก็ต PSH, ACK ตัวเดียวกันที่จับได้บน PC1 และ PC2
+ดู MAC ในหัวข้อ Ethernet II และ TTL ในหัวข้อ Internet Protocol}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{lll}
+    \toprule
+    ค่าที่ดู & จับบน PC1 & จับบน PC2 \\
+    \midrule
+    IP ต้นทาง   & 192.168.10.10               & 192.168.10.10 \\
+    IP ปลายทาง  & 192.168.20.20               & 192.168.20.20 \\
+    MAC ต้นทาง  & bc:07:1d:8c:7e:f5 (PC1)     & 44:c2:0c:b9:ea:80 (Router1) \\
+    MAC ปลายทาง & 44:c2:0c:b9:ea:80 (Router1) & 98:03:8e:09:17:a4 (PC2) \\
+    TTL         & 128                         & 127 \\
+    \bottomrule
+  \end{tabular}
+  \caption{เปรียบเทียบแพ็กเก็ตเดียวกันก่อนและหลังผ่าน Router1}
+  \label{tab:router-proof}
+\end{table}
+
+หลักฐานเพิ่มเติมว่าสองเครื่องอยู่คนละ VLAN: เฟรม STP ที่จับบน PC1 แสดง Root = 32768/10
+ส่วนบน PC2 แสดง Root = 32768/20 โดยเลขหลัง / คือหมายเลข VLAN
+
+\textbf{สรุปผล:} IP ต้นทางและปลายทางเหมือนเดิม แต่ MAC เปลี่ยนทั้งคู่ และ TTL ลดจาก 128 เหลือ 127
+แสดงว่าแพ็กเก็ตผ่าน Router หนึ่งตัว
+
+\subsection{ARP}
+
+\idea{วิธีบันทึก: จับอีกรอบด้วย Capture filter arp or tcp port 65432 เพราะตัวกรองเดิมตัด ARP ทิ้ง
+วิธีทำอยู่ในไกด์ขั้นที่ 4}
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{llll}
+    \toprule
+    จับที่ & ใครถาม & ถามหา IP ไหน & MAC ที่ได้คำตอบ \\
+    \midrule
+    PC1 & PC1 (192.168.10.10)    & 192.168.10.1  & 44:c2:0c:b9:ea:80 (Router1) \\
+    PC2 & Router1 (192.168.20.1) & 192.168.20.20 & 98:03:8e:09:17:a4 (PC2) \\
+    \bottomrule
+  \end{tabular}
+  \caption{ARP ที่จับได้ในแต่ละ VLAN}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\linewidth]{ws-pc1-arp.jpg}
+  \caption{ARP บน PC1 แถว 99 และ 100 คือ PC1 ถามหา MAC ของ 192.168.10.1 และ Router1 ตอบกลับ}
+  \label{fig:arp-pc1}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{ws-pc2-arp.jpg}
+  \caption{ARP บน PC2 แถว 22 และ 23 คือ Router1 ถามหา MAC ของ 192.168.20.20 และ PC2 ตอบกลับ}
+  \label{fig:arp-pc2}
+\end{figure}
+
+\clearpage
+\section{วิเคราะห์และสรุปผล}
+
+\idea{วิธีบันทึก: ตอบข้อละ 2 ถึง 4 ประโยคด้วยคำของตัวเอง และอ้างตัวเลขหรือภาพจากส่วนที่ระบุไว้}
+
+\subsection{วิเคราะห์ผล}
+
+\textbf{การติดต่อข้าม VLAN} (ใช้ผลส่วนที่ \ref{sec:switch}, \ref{sec:router}, \ref{sec:nettest})
+
+PC1 กับ PC2 เสียบสวิตช์ตัวเดียวกันแต่อยู่คนละ VLAN และคนละ subnet
+สวิตช์ Layer 2 ส่งเฟรมข้าม VLAN เองไม่ได้ จึงต้องให้ Router1 ส่งต่อด้วย IP
+สาย Trunk ขนข้อมูลของทั้งสอง VLAN บนสายเส้นเดียวโดยใช้ tag 802.1Q แยก
+ผล \texttt{tracert} ที่ผ่าน 192.168.10.1 ก่อนถึง 192.168.20.20 ยืนยันเส้นทางนี้
+
+\textbf{การทำงานของ TCP} (ใช้ผลส่วนที่ \ref{sec:sequence})
+
+การเชื่อมต่อเริ่มด้วย SYN, SYN-ACK และ ACK (แพ็กเก็ต 11 ถึง 13)
+แล้ว PC1 ส่งไฟล์ในแพ็กเก็ต 14 ขนาด 148 ไบต์ และทั้งสองฝั่งปิดด้วย FIN
+เลข Ack=150 ของ PC2 บอกว่าได้รับข้อมูลถึงไบต์ที่ 148 และ FIN แล้ว จึงรอลำดับที่ 150
+
+\textbf{บทบาทของ MIME type และ size} (ใช้ผลส่วนที่ \ref{sec:received} และ \ref{sec:payload})
+
+Server ใช้ \texttt{mime\_type} เลือกชนิดไฟล์ที่จะบันทึก และใช้ \texttt{size} กำหนดว่าต้องอ่านกี่ไบต์
+ในแล็บนี้อ่าน 108 ไบต์แล้วบันทึกเป็น .png ถ้าไม่มี \texttt{size} Server จะไม่รู้ว่าไฟล์จบตรงไหน
+เพราะ TCP ส่งข้อมูลเป็นสายต่อเนื่อง
+
+\textbf{ความปลอดภัย} (ใช้ผลส่วนที่ \ref{sec:payload})
+
+Wireshark อ่าน JSON header และเนื้อไฟล์ได้โดยตรง แสดงว่าข้อมูลไม่ได้เข้ารหัส
+ผู้ที่ดักจับแพ็กเก็ตได้จะเห็นเนื้อหาทั้งหมด ควรป้องกันด้วยการเข้ารหัส TLS
+
+\textbf{Encapsulation} (ใช้แพ็กเก็ต PSH, ACK ในส่วนที่ \ref{sec:wireshark})
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{l>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.1cm}}
+    \toprule
+    Layer & ค่าที่ต้องดู & ค่าที่พบจริง & หน้าที่ของชั้นนี้ \\
+    \midrule
+    Ethernet & MAC ต้นทางและปลายทาง   & บน PC1: bc:07:1d:8c:7e:f5 ไป 44:c2:0c:b9:ea:80 & ส่งเฟรมภายในวงเดียวกัน \\
+    \addlinespace
+    802.1Q   & VLAN ID                & ไม่พบใน Wireshark ของ PC เพราะมีเฉพาะบนสาย Trunk & บอกว่าเฟรมเป็นของ VLAN ไหน \\
+    \addlinespace
+    IP       & IP และ TTL             & 192.168.10.10 ไป 192.168.20.20, TTL 128 บน PC1 และ 127 บน PC2 & พาแพ็กเก็ตข้ามวงไปถึงปลายทาง \\
+    \addlinespace
+    TCP      & พอร์ต และ Flags        & พอร์ต 28221 ไป 65432, PSH และ ACK & ส่งข้อมูลให้ครบและเรียงลำดับ \\
+    \addlinespace
+    Payload  & JSON (mime\_type, size) & mime\_type = image/png, size = 108 & บอกชนิดและขนาดของไฟล์ \\
+    \bottomrule
+  \end{tabularx}
+  \caption{ข้อมูลของแต่ละ Layer ในแพ็กเก็ตที่ส่งไฟล์}
+\end{table}
+
+\subsection{ปัญหาที่พบและวิธีแก้}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}X}
+    \toprule
+    ปัญหา & สาเหตุ & วิธีแก้ \\
+    \midrule
+    \texttt{show interfaces status} ขึ้น Invalid input & พิมพ์ขณะอยู่ในโหมด config
+      & ออกจากโหมด config ให้ขึ้น \texttt{Switch1\#} แล้วพิมพ์ใหม่ \\
+    \addlinespace
+    ไม่รู้ว่าสายแต่ละเส้นอยู่พอร์ตไหนของสวิตช์ & สายต่อผ่านแผงที่ตู้
+      & ถอดสายทีละเส้นแล้วดู log ตามข้อ \ref{sec:findport} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{ปัญหาที่พบระหว่างทำแล็บ}
+\end{table}
+
+\subsection{สรุปผล}
+
+การทดลองสำเร็จตามวัตถุประสงค์ทั้งสามข้อ PC1 และ PC2 ที่อยู่คนละ VLAN ติดต่อกันผ่าน Router1 ได้
+โดย ping สำเร็จ 4/4 (ส่วนที่ \ref{sec:nettest}) และ Client ส่ง sample.png ขนาด 108 ไบต์ไปถึง Server ครบถ้วน
+(ส่วนที่ \ref{sec:transfer})
+
+ผลจาก Wireshark แสดงว่า IP คงเดิมตลอดทาง ขณะที่ MAC ถูกเปลี่ยนและ TTL ลดลง 1 เมื่อผ่าน Router
+(ส่วนที่ \ref{sec:wireshark}) แล็บนี้ทำให้เห็นว่าแต่ละ layer ทำหน้าที่ต่างกันแต่ทำงานร่วมกันจนไฟล์ถึงปลายทาง
+
+\section{คำถามท้ายแล็บ}
+
+\subsection*{Assessment Questions}
+
+\begin{exercises}
+  \item \textbf{ทำไม TCP ต้องส่ง segment ที่หายใหม่}
+
+  เพราะ TCP ต้องส่งข้อมูลให้ครบและเรียงลำดับ แต่ IP ไม่รับประกันว่าแพ็กเก็ตจะถึง
+  ถ้าผู้ส่งไม่ได้ ACK ภายในเวลา หรือได้ ACK ซ้ำ 3 ครั้ง จะถือว่า segment หายและส่งใหม่
+
+  \item \textbf{VLAN tagging มีผลต่อ broadcast domain อย่างไร}
+
+  VLAN แบ่งสวิตช์หนึ่งตัวออกเป็นหลาย broadcast domain และ tag ช่วยรักษาการแบ่งนี้ไว้บนสาย Trunk
+  broadcast จึงไม่ข้าม VLAN ในแล็บนี้ ARP ที่จับบน PC1 มีแต่ของวง 192.168.10.0
+  ไม่พบคำถามหา 192.168.20.20
+
+  \item \textbf{MIME มีบทบาทอะไรเมื่อเทียบกับ TCP header}
+
+  TCP header ดูแลการส่ง เช่น พอร์ต ลำดับ และการตอบรับ โดยไม่รู้ว่าข้อมูลคืออะไร
+  ส่วน MIME บอกความหมายของข้อมูลให้แอปพลิเคชัน เช่น image/png ทำให้ Server บันทึกไฟล์ได้ถูกชนิด
+
+  \item \textbf{การตัดสินใจเลือกเส้นทางเกิดขึ้นที่ไหน}
+
+  เกิดที่ Layer 3 โดย PC1 ตัดสินใจก่อนว่าปลายทางอยู่คนละ subnet จึงส่งให้ gateway
+  จากนั้น Router1 ดู routing table แล้วส่งออก Gi0/0/0.20 ซึ่งเชื่อมกับ 192.168.20.0/24 โดยตรง
+
+  \item \textbf{ทำไม ARP จึงเกิดก่อนการสื่อสารด้วย TCP}
+
+  แพ็กเก็ต TCP ต้องบรรจุในเฟรม Ethernet ที่ต้องระบุ MAC ปลายทาง
+  PC1 รู้แค่ IP ของ gateway จึงต้องใช้ ARP ถาม MAC ก่อน จึงจะส่ง SYN ได้
+  ถ้ามี MAC ใน ARP cache อยู่แล้วจะไม่ต้องถามใหม่
+\end{exercises}
+
+\subsection*{Reflection}
+
+\textbf{ความหมายของข้อมูลระดับแอปพลิเคชันผ่านการห่อหุ้มหลายชั้นมาได้อย่างไร}
+
+แต่ละ layer เพิ่ม header ของตัวเองรอบข้อมูลโดยไม่แก้เนื้อหาข้างใน
+Router1 เปลี่ยนแค่ MAC และ TTL แต่ JSON กับไฟล์ยังเหมือนเดิม
+เมื่อ PC2 ถอด header ออกทีละชั้น จึงได้ข้อมูลชุดเดียวกับที่ PC1 ส่ง
+และ \texttt{mime\_type} กับ \texttt{size} บอก Server ว่าต้องตีความไบต์เหล่านั้นอย่างไร

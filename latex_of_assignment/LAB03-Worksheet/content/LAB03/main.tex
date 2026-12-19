@@ -1,0 +1,196 @@
+% ---------------------------------------------------------------
+% content/LAB03/main.tex - Lab 3: Core Concept Worksheet
+% ---------------------------------------------------------------
+\textbf{Lab3 | MIME File Transfer over Router-on-a-Stick with Wireshark Analysis}
+
+\textbf{คำชี้แจง:} ตอบคำถามต่อไปนี้ให้กระชับและตรงประเด็น
+(เน้นอธิบายกลไกการทำงานที่เกิดขึ้นจริงตั้งแต่ Layer 2 ถึง Layer 7)
+ส่งเป็นไฟล์ PDF ชื่อ Lab03\_68xxxxxxx-x.pdf
+
+\textbf{คะแนนพิเศษ (+2 คะแนน):} สำหรับผู้ที่ทำ เครื่องจริง/Simulation ตามคู่มือสำเร็จ
+ให้แนบ Screenshot ผล Ping และ Wireshark Follow TCP Stream เพิ่มไว้ท้ายเอกสารนี้
+สำหรับผู้ที่ไม่สามารถทำแลปบนเครื่องได้ ให้อิงตาม
+\textbf{SimulationResult ใน folder simulation\_lab ของ automation}
+
+\section*{ข้อมูลอ้างอิง (Topology \& Addressing)}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{lllll}
+    \toprule
+    อุปกรณ์ & บทบาท / พอร์ต & VLAN & IP Address & Default Gateway \\
+    \midrule
+    PC1-Client & Access Port (Client)            & VLAN 10        & 192.168.10.10/24 & 192.168.10.1 \\
+    PC2-Server & Access Port (TCP 65432)         & VLAN 20        & 192.168.20.20/24 & 192.168.20.1 \\
+    Router R1  & Subinterfaces G0/0.10, G0/0.20  & Trunk (10, 20) & 192.168.10.1 /   & ไม่มี \\
+               &                                 &                & 192.168.20.1 & \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{[Layer 2 \& Router-on-a-Stick]}
+
+\begin{exercises}[label=\bfseries\thesection.\arabic*, leftmargin=2.2em]
+  \item เหตุใด Switch S1 จึงไม่สามารถส่งข้อมูลจาก PC1 (VLAN 10) ไปหา PC2 (VLAN 20) ได้โดยตรง
+  ต้องส่งผ่านสาย Trunk ไปให้ Router R1?
+
+  \begin{formulabox}{คำตอบ}
+    VLAN 10 กับ VLAN 20 เป็นคนละ broadcast domain และคนละ subnet
+    Switch S1 ทำงานที่ Layer 2 จึงส่งเฟรมได้เฉพาะพอร์ตที่อยู่ใน VLAN เดียวกัน ส่งข้าม VLAN เองไม่ได้
+
+    การข้าม VLAN ต้องใช้ Layer 3 คือ Router R1 ที่มี subinterface เป็น gateway ของทั้งสองวง
+    และเพราะ R1 ต่อกับ S1 ด้วยสายเส้นเดียว สายนั้นจึงต้องเป็น Trunk เพื่อขนข้อมูลของทั้งสอง VLAN
+
+    \textbf{จากแล็บ:} PC1 อยู่พอร์ต Fa0/4 (VLAN 10) PC2 อยู่พอร์ต Fa0/5 (VLAN 20)
+    และ Fa0/1 เป็น Trunk ไป R1 เมื่อ tracert จาก PC1 จะผ่าน 192.168.10.1 ก่อนถึง 192.168.20.20
+  \end{formulabox}
+
+  \item มาตรฐาน 802.1Q Tagging บนสาย Trunk มีหน้าที่อะไร และ เหตุใดถ้าเราเปิด Wireshark
+  ดักที่การ์ด LAN ของ PC1 (Access Port) จึงมองไม่เห็น 802.1Q Tag?
+
+  \begin{formulabox}{คำตอบ}
+    802.1Q แทรก tag ขนาด 4 ไบต์ลงในเฟรม Ethernet เพื่อบอกหมายเลข VLAN
+    ทำให้ S1 กับ R1 แยกได้ว่าเฟรมที่วิ่งบนสายเส้นเดียวกันเป็นของ VLAN 10 หรือ VLAN 20
+
+    พอร์ตของ PC1 เป็น Access Port ซึ่งเป็นสมาชิก VLAN เดียว Switch จะถอด tag ออกก่อนส่งให้ PC
+    และ PC1 เองก็ส่งเฟรมแบบไม่มี tag จึงเห็น tag ได้เฉพาะบนสาย Trunk
+
+    \textbf{จากแล็บ:} เฟรมที่จับบน PC1 มี Ethernet II แล้วต่อด้วย IPv4 ทันที ไม่มีชั้น 802.1Q คั่น
+  \end{formulabox}
+\end{exercises}
+
+\section{[ARP \& การส่งข้อมูลข้าม Subnet (L2 vs L3)]}
+
+\begin{exercises}[label=\bfseries\thesection.\arabic*, leftmargin=2.2em]
+  \item เมื่อ PC1 เริ่มส่งไฟล์ไปหา PC2 (192.168.20.20) เครื่อง PC1 จะส่ง ARP Request ถามหา MAC Address
+  ของ IP ใด (ระหว่าง 192.168.10.1 หรือ 192.168.20.20)? พร้อมบอกเหตุผล
+
+  \begin{formulabox}{คำตอบ}
+    \textbf{ถามหา 192.168.10.1 (Default Gateway)}
+
+    เพราะ PC1 ใช้ mask /24 จึงรู้ว่า 192.168.20.20 อยู่คนละ subnet ต้องส่งให้ gateway ก่อน
+    PC1 จึงต้องการแค่ MAC ของ R1 และ ARP เป็น broadcast ที่ข้าม VLAN ไม่ได้ ถามหา PC2 โดยตรงก็ไปไม่ถึง
+
+    \raggedright
+    \textbf{จากแล็บ:} จับได้ \texttt{Who has 192.168.10.1? Tell 192.168.10.10}
+    และคำตอบ \texttt{192.168.10.1 is at 44:c2:0c:b9:ea:80}
+    ส่วน \texttt{arp -a} บน PC1 ไม่มี 192.168.20.20
+  \end{formulabox}
+
+  \item เมื่อแพ็กเก็ตวิ่งข้าม Router R1 ไปถึง PC2 ค่าใดเปลี่ยนไป และค่าใดคงเดิม?
+
+  \begin{formulabox}{คำตอบ}
+    \textbf{เปลี่ยน:} MAC ต้นทางและปลายทาง กับค่า TTL (Header Checksum ของ IP จึงถูกคำนวณใหม่ด้วย)
+
+    \begin{itemize}
+      \item MAC ต้นทาง: bc:07:1d:8c:7e:f5 (PC1) เปลี่ยนเป็น 44:c2:0c:b9:ea:80 (R1)
+      \item MAC ปลายทาง: 44:c2:0c:b9:ea:80 (R1) เปลี่ยนเป็น 98:03:8e:09:17:a4 (PC2)
+      \item TTL: 128 เหลือ 127 เพราะผ่าน Router หนึ่งตัว
+    \end{itemize}
+
+    \textbf{คงเดิม:} IP ต้นทาง 192.168.10.10, IP ปลายทาง 192.168.20.20, พอร์ต 28221 ไป 65432 และข้อมูลไฟล์
+
+    \textbf{เหตุผล:} MAC ใช้ส่งภายในวงเดียว Router จึงใส่ใหม่เมื่อส่งต่อไปอีกวง
+    ส่วน IP ใช้ระบุต้นทางและปลายทางจริงตลอดเส้นทาง
+  \end{formulabox}
+\end{exercises}
+
+\section{[Layer 4: TCP Reliability]}
+
+\begin{exercises}[label=\bfseries\thesection.\arabic*, leftmargin=2.2em]
+  \item ก่อนส่งข้อมูลไฟล์ TCP ต้องทำ 3-Way Handshake ด้วย Flag ใดตามลำดับ?
+
+  \begin{formulabox}{คำตอบ}
+    \textbf{SYN $\rightarrow$ SYN, ACK $\rightarrow$ ACK}
+
+    \textbf{จากแล็บ:} (1) PC1 ส่ง SYN, Seq=0 (2) PC2 ตอบ SYN, ACK, Seq=0 Ack=1
+    (3) PC1 ส่ง ACK, Seq=1 Ack=1 จากพอร์ต 28221 ไปพอร์ต 65432 แล้วจึงเริ่มส่งไฟล์ด้วย PSH, ACK
+  \end{formulabox}
+
+  \newpage
+  \item หากระหว่างส่งไฟล์ขนาดใหญ่เกิด Packet Loss ในเครือข่าย กลไกใดของ TCP
+  ที่ทำให้ไฟล์ปลายทางยังคงได้รับครบถ้วน (สังเกตเห็นข้อความ/Flag ใดใน Wireshark)? \textbf{(ไม่บังคับตอบ)}
+
+  \begin{formulabox}{คำตอบ}
+    TCP ใส่ Sequence Number ให้ข้อมูลทุกไบต์ และให้ผู้รับตอบ ACK ว่าได้รับถึงไบต์ไหนแล้ว
+    ถ้าผู้ส่งไม่ได้ ACK ภายในเวลา (timeout) หรือได้ ACK ซ้ำ 3 ครั้ง จะส่ง segment ที่หายไปใหม่
+    แล้วผู้รับเรียงข้อมูลตาม Sequence Number จนครบ
+
+    ใน Wireshark จะเห็น \texttt{[TCP Dup ACK]}, \texttt{[TCP Retransmission]}
+    หรือ \texttt{[TCP Fast Retransmission]}
+  \end{formulabox}
+\end{exercises}
+
+\section{[Layer 7: Custom MIME Protocol]}
+
+โปรโตคอลในแลปนี้ส่งข้อมูลในรูปแบบ
+\texttt{\{"mime\_type": "image/png", "size": 108\}\textbackslash n + [Binary Data]}
+
+\begin{exercises}[label=\bfseries\thesection.\arabic*, leftmargin=2.2em]
+  \item เหตุใด Client ต้องส่ง JSON Header ที่มีทั้ง \texttt{mime\_type} และ \texttt{size} นำหน้าข้อมูลไฟล์เสมอ?
+  (ถ้าส่งแค่ Binary Data ล้วนๆ ผ่าน TCP Socket จะเกิดปัญหาอะไร?)
+
+  \begin{formulabox}{คำตอบ}
+    TCP ส่งข้อมูลเป็น byte stream ต่อเนื่อง ไม่มีตัวบอกว่าไฟล์เริ่มหรือจบตรงไหน Header จึงต้องบอกแทน
+
+    \begin{itemize}
+      \item \texttt{size} บอกว่าต้องอ่านกี่ไบต์จึงจะครบไฟล์
+      \item \texttt{mime\_type} บอกชนิดไฟล์ เพื่อให้ Server บันทึกเป็นไฟล์ถูกชนิด
+      \item \texttt{\textbackslash n} บอกว่า Header จบแล้ว ไบต์ต่อไปคือเนื้อไฟล์
+    \end{itemize}
+
+    ถ้าส่งแค่ Binary Data ล้วน Server จะไม่รู้ว่าไฟล์จบตรงไหนและเป็นไฟล์ชนิดใด
+    ถ้าส่งหลายไฟล์ต่อกันในการเชื่อมต่อเดียว ข้อมูลจะปนกัน
+
+    \textbf{จากแล็บ:} แพ็กเก็ตที่ส่งไฟล์มี Len=148 ไบต์ คือ Header 40 ไบต์ (รวม \texttt{\textbackslash n})
+    บวกไฟล์ 108 ไบต์ Server แสดงว่า \texttt{Receiving image/png (108 bytes)}
+    แล้วบันทึกเป็น \texttt{received\_d4f7.png} และตอบกลับว่า OK
+  \end{formulabox}
+\end{exercises}
+
+\section{[Troubleshooting Analysis]}
+
+จับคู่อาการที่พบใน Wireshark/Terminal ด้านล่าง ให้ตรงกับสาเหตุของปัญหาที่มีดังต่อไปนี้:
+
+\begin{center}
+  \bfseries
+  \begin{tabular}{ll}
+    (ก) ปิด Subinterface บน Router & (ข) Firewall/ACL บล็อกพอร์ต 65432 \\
+    (ค) ตั้ง Default Gateway ผิดเป็น IP ที่ไม่มีอยู่จริง & (ง) เกิด Packet Loss สูง
+  \end{tabular}
+\end{center}
+
+\begin{table}[H]
+  \centering
+  \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}Xc}
+    \toprule
+    อาการที่สังเกตเห็นใน Wireshark / Terminal & สาเหตุ (ก/ข/ค/ง) \\
+    \midrule
+    1. เห็น ARP Request \texttt{"Who has 192.168.10.99?"} ซ้ำๆ โดยไม่มี ARP Reply กลับมาเลย & \textbf{ค} \\
+    \addlinespace
+    2. ยัง Ping 192.168.20.20 ผ่าน แต่พอรัน Client ส่งไฟล์แล้วเห็น TCP [SYN] Retransmission รัวๆ
+       ไม่มี [SYN, ACK] & \textbf{ข} \\
+    \addlinespace
+    3. Ping 192.168.20.20 ไม่ผ่าน (No route / Request timed out) และเชื่อมต่อ Server ไม่ได้ & \textbf{ก} \\
+    \addlinespace
+    4. ส่งไฟล์ช้าลง เห็น [TCP Dup ACK] และ [TCP Retransmission] ระหว่างส่งข้อมูล แต่สุดท้ายไฟล์ถึงครบ & \textbf{ง} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section*{ส่วนแนบหลักฐานโบนัส +2 คะแนน}
+
+(เฉพาะผู้ที่ทำ เครื่องจริง/Simulation สำเร็จ; ถ้ามี)
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\linewidth]{ping-tracert.png}
+  \caption{ผล Ping จาก PC1 (VLAN 10) ไป PC2 (VLAN 20) สำเร็จ 4/4 และ tracert ผ่าน R1 ก่อนถึง PC2}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\linewidth]{ws-pc1-packet55.jpg}
+  \caption{Wireshark แพ็กเก็ตที่ส่งไฟล์จาก PC1 (Len=148) แสดง JSON Header ตามด้วยเนื้อไฟล์ PNG}
+\end{figure}

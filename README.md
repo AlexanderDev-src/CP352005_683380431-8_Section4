@@ -28,6 +28,7 @@
 | :-------: | :-------------------------------------------- | :--------: | :----------: | :------------------------: |
 | **LAB01** | LAB 01: Complete Lab-Focused Teaching Package |  PDF, PKT  | 🟢 Completed | [ดูงาน](LABORATORY/LAB1/)  |
 | **LAB02** | LAB 02: Secure & Scalable VLAN Design         |  PDF, PKT  | 🟢 Completed | [ดูงาน](LABORATORY/LAB02/) |
+| **LAB03** | LAB 03: MIME File Transfer over Router-on-a-Stick |    PDF     | 🟢 Completed | [ดูงาน](LABORATORY/LAB3/) |
 
 ### 3. ใบประกาศนียบัตร (Certificates)
 
